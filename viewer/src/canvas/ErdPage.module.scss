@@ -39,6 +39,17 @@
   font-size: 12px;
 }
 
+/* 凡例の先頭に出す現在のページ名。長い名前は省略し、全体は title で読ませる */
+.erd-page-title {
+  max-width: 320px;
+  padding-right: 14px;
+  border-right: 1px solid var(--border);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .erd-legend-item {
   display: inline-flex;
   align-items: center;

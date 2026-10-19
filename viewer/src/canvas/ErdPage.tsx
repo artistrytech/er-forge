@@ -544,6 +544,7 @@ function ErdCanvas({ diagramId, focusTableId }: ErdPageProps) {
   }
 
   const previewing = preview !== null;
+  const pageTitle = manifest?.diagrams?.find((d) => d.id === diagramId)?.title ?? diagramId;
 
   return (
     <div className={styles.erdCanvas} onDrop={onDrop} onDragOver={onDragOver}>
@@ -578,6 +579,10 @@ function ErdCanvas({ diagramId, focusTableId }: ErdPageProps) {
         <Background variant={BackgroundVariant.Dots} gap={16} />
         <Controls showInteractive={false} />
         <Panel position="top-left" className={styles.erdLegend} data-testid="erd-legend">
+          {/* 左パネルが「ページ」以外のレーンでも、今どのページを見ているか分かるようにする */}
+          <span className={styles.erdPageTitle} data-testid="erd-page-title" title={pageTitle}>
+            {pageTitle}
+          </span>
           <span className={styles.erdLegendItem}>
             <svg width="34" height="10" aria-hidden="true">
               <line x1="0" y1="5" x2="34" y2="5" className={styles.erdLegendSolid} />
