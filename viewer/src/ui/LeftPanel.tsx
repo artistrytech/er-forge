@@ -106,7 +106,9 @@ export function LeftPanel({ scope, currentDiagramId, activeTableId }: LeftPanelP
         {lane === "all" && (
           <AllLane scope={scope} currentDiagramId={currentDiagramId} activeTableId={active} />
         )}
-        {lane === "search" && <SearchLane scope={scope} activeTableId={active} />}
+        {lane === "search" && (
+          <SearchLane scope={scope} currentDiagramId={currentDiagramId} activeTableId={active} />
+        )}
       </div>
     </div>
   );
@@ -907,9 +909,11 @@ function isMatchMode(value: string): boolean {
 
 function SearchLane({
   scope,
+  currentDiagramId,
   activeTableId,
 }: {
   scope: PanelScope;
+  currentDiagramId?: string;
   activeTableId?: string;
 }) {
   const { t } = useI18n();
@@ -917,7 +921,15 @@ function SearchLane({
   const tables = useAppStore((s) => s.tables);
   const dictionary = useAppStore((s) => s.dictionary);
   const nameDisplay = useAppStore((s) => s.nameDisplay);
+  const serverMode = useAppStore((s) => s.serverMode === true);
+  const editing = useEditStore((s) => s.session === "editing");
+  const placeTables = useCanvasStore((s) => s.placeTables);
+  const placement = usePlacement();
   const { select: onSelect, pickerNode } = useListTableSelect(scope);
+
+  // 「全て」と同じ条件で、現在のページへドラッグ配置できるようにする
+  const canPlace =
+    scope === "erd" && editing && serverMode && currentDiagramId !== undefined && placeTables !== null;
   const [query, setQuery] = useSessionState<string>(queryKey(scope), "");
   const [mode, setMode] = useSessionState<MatchMode>(modeKey(scope), "partial", isMatchMode);
 
@@ -964,6 +976,10 @@ function SearchLane({
             const it = index?.tables?.find((x) => x.id === hit.tableId);
             if (!it) return null;
             const label = formatName(resolveIndexTableName(it), it.name, nameDisplay);
+            const onPage =
+              currentDiagramId !== undefined &&
+              (placement.get(it.id) ?? []).includes(currentDiagramId);
+            const draggable = canPlace && !onPage;
             return (
               <RevealLi
                 key={hit.tableId}
@@ -979,7 +995,20 @@ function SearchLane({
                 data-active={hit.tableId === activeTableId ? "true" : undefined}
                 data-color={colorAttr(it.color)}
               >
-                <button type="button" className={styles.lpItemBtn} onClick={() => onSelect(hit.tableId)}>
+                <button
+                  type="button"
+                  className={cx(styles.lpItemBtn, draggable && styles.trayItemDraggable)}
+                  draggable={draggable}
+                  onDragStart={
+                    draggable
+                      ? (e) => {
+                          e.dataTransfer.setData(TABLE_DND_TYPE, it.id);
+                          e.dataTransfer.effectAllowed = "copy";
+                        }
+                      : undefined
+                  }
+                  onClick={() => onSelect(hit.tableId)}
+                >
                   <span className={styles.lpItemName}>{label}</span>
                   {hit.columnHits.length > 0 && <span className={styles.lpHitcount}>{hit.columnHits.length}</span>}
                 </button>
