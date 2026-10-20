@@ -223,14 +223,25 @@ The release procedure is as follows.
 1. Update and commit **`VERSION`** at the repository root (for example, `0.3.0`)
 2. **Create a tag**: `git tag v0.3.0` (**the tag and `VERSION` must match**)
 3. On Windows, run **`build-dist.bat`**. On macOS / Linux, run **`./build-dist.sh`**
-   (this automates npm ci, viewer build, shadowJar, and ZIP assembly. `--no-pause` can be used for automation)
-4. Manually upload `server/build/dist/ERForge-<VERSION>.zip` (for example, `ERForge-0.3.0.zip`) to GitHub Releases
-   (the file name is derived from `VERSION`. The absolute path is shown when the build completes)
+   (this automates npm ci, viewer build, shadowJar, `erd.version` generation, and assembly of the two ZIPs. `--no-pause` can be used for automation)
+4. Manually upload **all four files** created in `build-dist/<timestamp>/` (for example, `build-dist/20261020-221530/`; not tracked by Git)
+   to the GitHub Release for tag `v<VERSION>` (the output directory is shown when the build completes)
+
+| File | Contents |
+|---|---|
+| `ERForge-<VERSION>.zip` | Bundled. Includes `erd-server.jar` and `index.html`, so it works right after extraction, even offline. |
+| `ERForge-<VERSION>-lite.zip` | Lite. Does not include the two files; `setup` downloads them on first run. |
+| `erd-server.jar`, `index.html` | Download source for `setup`. |
+
+Users do not commit `erd-server.jar` and `index.html`. Following `erd.version` (version and SHA-256) in the ZIP,
+`setup.bat` / `setup.sh` download them from `https://github.com/artistrytech/er-forge/releases/download/v<VERSION>/`.
+**Upload the jar and index.html individually as well, using the outputs of the same build as the ZIP.**
+Files from a different build will not match the SHA-256, and the download will fail on the user side.
 
 To build manually, run:
 
 ```sh
-cd server && ERD_RELEASE=1 ./gradlew packageDist
+cd server && ERD_RELEASE=1 ./gradlew releaseAssets
 ```
 
 ### Version

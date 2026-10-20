@@ -1,3 +1,7 @@
+import java.security.MessageDigest
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
 plugins {
     java
     id("com.gradleup.shadow") version "8.3.8"
@@ -147,16 +151,56 @@ val npmBuild = tasks.register<Exec>("npmBuild") {
                 else listOf("npm", "run", "build"))
 }
 
+val viewerIndex = file("../viewer/dist/index.html")
+
+// erd.version: 展開先 erd/ で使う版の固定。利用者のリポジトリには erd-server.jar・index.html を
+// コミットさせず、このファイルだけをコミットさせる。setup.bat / setup.sh が url から 2 つを取得し、
+// ここに書いた SHA-256 と一致したときだけ配置する（全員が同じバイナリを使う保証もこのハッシュが持つ）。
+// url は GitHub Releases のタグ v<version> のダウンロード先。社内ミラーへ向けたい場合は利用者が書き換えられる。
+// コメントは ASCII に限る（Windows PowerShell 5.1 などが UTF-8 を CP932 と読み違えて保存し直すと、
+// 多バイトのコメント行が次の行を巻き込み、setup.bat が version を読めなくなる）
+val versionPin = tasks.register("versionPin") {
+    group = "build"
+    description = "Write erd.version (pinned version and SHA-256 of erd-server.jar / index.html)"
+    dependsOn(npmBuild)
+    val jar = tasks.shadowJar.flatMap { it.archiveFile }
+    val out = layout.buildDirectory.file("version-pin/erd.version")
+    val appVersion = project.version.toString()
+    inputs.file(jar)
+    inputs.file(viewerIndex)
+    inputs.property("version", appVersion)
+    outputs.file(out)
+    doLast {
+        fun sha256(f: File) = MessageDigest.getInstance("SHA-256")
+            .digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+        out.get().asFile.writeText(
+            """
+            |# ERForge version used in this directory. Commit this file.
+            |# erd-server.jar and index.html are not committed: setup.bat / setup.sh (also run by
+            |# erd.bat / erd.sh) download them from url and keep them only if the SHA-256 matches.
+            |# To upgrade, extract the new release ZIP over this directory and commit this file.
+            |version=$appVersion
+            |url=https://github.com/artistrytech/er-forge/releases/download/v$appVersion
+            |erd-server.jar=${sha256(jar.get().asFile)}
+            |index.html=${sha256(viewerIndex)}
+            |""".trimMargin()
+        )
+    }
+}
+
 /**
- * 配布 ZIP の組み立て（設計書 §3.1）。
- *   ERForge-<version>.zip
- *   ├── erd-server.jar / index.html / erd.sh / erd.bat / README.md
+ * 配布 ZIP の組み立て（設計書 §3.1）。同梱版と軽量版の 2 種類を作る。
+ *   ERForge-<version>.zip       同梱版。erd-server.jar・index.html を含み、展開してすぐ（オフラインでも）使える
+ *   ERForge-<version>-lite.zip  軽量版。本体 2 ファイルを含まず、初回の setup が GitHub Releases から取得する
+ *   ├── erd-server.jar / index.html （同梱版のみ）
+ *   ├── erd.sh / erd.bat / setup.sh / setup.bat / README.md
+ *   ├── erd.version     （使う版と erd-server.jar・index.html の SHA-256。versionPin が生成する）
  *   ├── THIRD-PARTY-NOTICES.txt （同梱 OSS の著作権・ライセンス表示。distribution/ の固定ファイル）
  *   ├── .gitignore / .gitattributes （展開先 erd/ の Git 運用設定。distribution/ の固定ファイル。
  *                         Ant の既定除外に入っているため settings.gradle.kts で除外を外している）
  *   └── drivers/        （空。README のみ。JDBC ドライバは逆生成画面から
  *                         各自ダウンロードするか、手動で jar を置く。§7.2）
- * 実行: gradlew packageDist → build/dist/ERForge-<version>.zip を GitHub Releases に手動アップロード
+ * 実行: gradlew releaseAssets → ../build-dist/<タイムスタンプ>/ の 4 ファイルを GitHub Releases（タグ v<version>）に手動アップロード
  *
  * ファイル名にはアプリ名と版を入れる。手元にもダウンロード先にも複数の版が並ぶため、
  * ファイル名だけでどの版か分かる必要がある。版は VERSION（唯一の真実源）由来で、
@@ -166,18 +210,53 @@ val npmBuild = tasks.register<Exec>("npmBuild") {
  * Oracle は proprietary）を避け、(2) ZIP を小さく保つ。既定バージョンは DriverCatalog、
  * チーム共有の設定は erd/config.js の drivers に置く（全ワークスペース共通）。
  */
-tasks.register<Zip>("packageDist") {
+// 同梱版・軽量版に共通の中身（本体 2 ファイル以外）
+val distCommon = copySpec {
+    from(versionPin)
+    from("../distribution") {
+        filesMatching(listOf("erd.sh", "setup.sh")) {
+            permissions { unix("rwxr-xr-x") }
+        }
+    }
+}
+
+val packageDist = tasks.register<Zip>("packageDist") {
     group = "build"
-    description = "Assemble the release ZIP under build/dist"
+    description = "Assemble the release ZIP (bundled) under build/dist"
     dependsOn(tasks.shadowJar, npmBuild)
     archiveBaseName = "ERForge"
     archiveVersion = project.version.toString()
     destinationDirectory = layout.buildDirectory.dir("dist")
     from(tasks.shadowJar.flatMap { it.archiveFile })
-    from("../viewer/dist/index.html")
-    from("../distribution") {
-        filesMatching("erd.sh") {
-            permissions { unix("rwxr-xr-x") }
-        }
+    from(viewerIndex)
+    with(distCommon)
+}
+
+val packageDistLite = tasks.register<Zip>("packageDistLite") {
+    group = "build"
+    description = "Assemble the release ZIP (lite, without erd-server.jar / index.html) under build/dist"
+    archiveBaseName = "ERForge"
+    archiveVersion = project.version.toString()
+    archiveClassifier = "lite"
+    destinationDirectory = layout.buildDirectory.dir("dist")
+    with(distCommon)
+}
+
+// GitHub Releases にアップロードするファイルを ../build-dist/<yyyyMMdd-HHmmss>/ に揃える（Git 管理外）。
+// ビルドごとに別ディレクトリにするのは、過去に作ったリリース物を上書きしないため。
+// ZIP 2 種類に加えて erd-server.jar と index.html を単体で置くのは、setup.bat / setup.sh が
+// erd.version の url からこの 2 つを個別にダウンロードするため（軽量版の初回と、pull したメンバーが使う）
+tasks.register<Sync>("releaseAssets") {
+    group = "build"
+    description = "Collect the files to upload to GitHub Releases under ../build-dist/<timestamp>"
+    dependsOn(npmBuild)
+    val outDir = file("../build-dist/" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")))
+    from(packageDist)
+    from(packageDistLite)
+    from(tasks.shadowJar.flatMap { it.archiveFile })
+    from(viewerIndex)
+    into(outDir)
+    doLast {
+        logger.lifecycle("release files: ${outDir.canonicalPath}")
     }
 }

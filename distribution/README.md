@@ -6,13 +6,25 @@ This tool helps maintain database ER diagrams and table catalogs in a Git-friend
 
 See: https://github.com/artistrytech/er-forge
 
+## Distribution Types
+
+Each release has two ZIPs. They differ only in whether the two main files (`erd-server.jar` and `index.html`) are included.
+Usage after extraction and the Git management policy are the same.
+
+| ZIP | Contents | Suitable when |
+|---|---|---|
+| `ERForge-<version>.zip` | Bundled. Includes the two main files (about 16 MB). | You want to use it right after extraction, or GitHub is not reachable. |
+| `ERForge-<version>-lite.zip` | Lite. Does not include the two main files (tens of KB). | GitHub is reachable. The first run of `setup` (or `erd.bat` / `erd.sh`) downloads them automatically. |
+
 ## Included Files
 
 | File | Description |
 |---|---|
-| `erd-server.jar` | Server mode application. Requires Java 17 or later. |
-| `index.html` | Viewer. A single HTML file that can be opened directly in a browser. |
-| `erd.bat` / `erd.sh` | Startup scripts. Run without arguments to start the server, or with `export` to create a viewer ZIP. |
+| `erd-server.jar` | Server mode application. Requires Java 17 or later. **Bundled ZIP only**; `setup` downloads it for the lite ZIP. |
+| `index.html` | Viewer. A single HTML file that can be opened directly in a browser. **Bundled ZIP only**; `setup` downloads it for the lite ZIP. |
+| `erd.version` | The tool version used in this directory and the SHA-256 of `erd-server.jar` and `index.html`. **Commit this file instead of the two files themselves.** |
+| `setup.bat` / `setup.sh` | Download `erd-server.jar` and `index.html` of the version in `erd.version` from GitHub Releases. Java is not required. |
+| `erd.bat` / `erd.sh` | Startup scripts. Run without arguments to start the server, or with `export` to create a viewer ZIP. They run `setup` automatically before starting. |
 | `drivers/` | Location for JDBC drivers. Empty by default and **shared by all workspaces**. Drivers for major databases can be downloaded from the reverse engineering screen. You can also place JAR files manually. See `drivers/README.txt`. |
 | `THIRD-PARTY-NOTICES.txt` | Copyright and license notices for bundled open source software. |
 | `.gitignore` / `.gitattributes` | Git settings for this directory. Commit them as is after extracting the ZIP. |
@@ -20,7 +32,7 @@ See: https://github.com/artistrytech/er-forge
 ## Setup
 
 1. Extract the contents of this ZIP into any directory inside your project repository.
-2. Commit the extracted directory as is.
+2. Commit the extracted directory as is. `erd-server.jar` and `index.html` are excluded by the bundled `.gitignore`, so `git add` skips them.
 
    ```
    git add erd
@@ -33,18 +45,49 @@ You do not need to add anything to your project's own `.gitignore`. The bundled 
 
 ## Git Management Policy
 
-**As a rule, everything in the extracted directory should be tracked by Git**, including `erd-server.jar` and the startup scripts.
-This lets every member use the same tool version and data after a simple `git pull`.
-To upgrade, extract the new ZIP over the same location and commit the diff.
-**Do not delete the directory and extract it again.** That would also delete schema data and personal data.
+**As a rule, everything in the extracted directory should be tracked by Git**, including the startup scripts and `erd.version`.
+The exceptions are `erd-server.jar` and `index.html`: they would add tens of megabytes to the history with every upgrade, so they are not committed.
+`erd.version` pins the version, and `setup` downloads the files to each member's machine.
+Downloads are checked against the SHA-256 in `erd.version`, so every member uses exactly the same binaries.
 
 | Target | Track in Git | Notes |
 |---|---|---|
-| `index.html`, `erd-server.jar`, `erd.sh`, `erd.bat` | Yes | Marked as binary in `.gitattributes` to reduce diff noise. |
+| `erd.version`, `erd.sh`, `erd.bat`, `setup.sh`, `setup.bat` | Yes | Version pin, startup and download scripts. |
+| `erd-server.jar`, `index.html` | No | Downloaded from GitHub Releases by `setup`. |
 | `workspaces.js`, `config.js`, `workspace-*/data/**` | Yes | Review targets. |
 | `drivers/README.txt` | Yes | Explains how to place drivers. |
 | `.local/` | No | Personal data, including database connection information (passwords only when explicitly saved), backups taken before reverse engineering is applied and before AI writes, the AI integration (MCP) settings and token, and personal settings. |
 | `drivers/*.jar` | No | Downloaded by each user for licensing reasons. |
+
+### Upgrading
+
+Extract the new ZIP (either bundled or lite) over the same location and commit the diff.
+**Do not delete the directory and extract it again.** That would also delete schema data and personal data.
+The diff is mainly `erd.version`. After `git pull`, other members get the new version automatically when they start `erd.bat` / `erd.sh`
+(readers who only browse get it when they run `setup`).
+
+### Without Network Access
+
+`setup` downloads from the `url` in `erd.version` (GitHub Releases). If that is not reachable, for example behind a proxy,
+put `erd-server.jar` and `index.html` from the **bundled ZIP** of the same version into this directory.
+When the SHA-256 matches, `setup` does nothing.
+If you host the two files on an internal server, you can also change `url` to point there.
+
+If nobody on the team can download, you can also delete the `/erd-server.jar` and `/index.html` lines from the bundled `.gitignore`
+and commit the two files. The history then grows with every upgrade, and extracting a new ZIP restores `.gitignore`, so delete the lines again each time.
+
+### Migrating From Earlier Versions (Which Tracked the Binaries)
+
+If `erd-server.jar` and `index.html` are already committed, remove them from Git after extracting the new ZIP.
+The files stay on disk.
+
+```
+git rm --cached erd/erd-server.jar erd/index.html
+git add erd
+git commit -m "Stop tracking ERForge binaries"
+```
+
+Later upgrades no longer grow the history. Files in past commits remain as they are.
 
 ## Usage
 
@@ -69,7 +112,11 @@ If you changed driver settings, commit `config.js` as well.
 
 Java is not required.
 
-Run `git pull` and open `index.html` in a browser.
+1. Run `git pull`.
+2. Run `setup.bat` on Windows (double-clicking also works) or `./setup.sh` on macOS / Linux to download `index.html`.
+   This is needed **only the first time and after the tool version changes**. It does nothing when already up to date, so running it when in doubt is fine.
+3. Open `index.html` in a browser.
+
 You can browse ER diagrams, search, and use the table catalog right away.
 
 ### Sharing With People Who Do Not Use Git

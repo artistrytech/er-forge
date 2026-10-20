@@ -3,11 +3,16 @@
 #  ER diagram tool - release build (macOS / Linux)
 #  POSIX shell version of build-dist.bat. Behavior is the same.
 #
-#  Creates the distribution ZIP: server/build/dist/ERForge-<VERSION>.zip
+#  Creates the release files in build-dist/<yyyyMMdd-HHmmss>/ (not tracked by Git)
 #    1. npm ci in viewer/ (first run only)
 #    2. Build the viewer (single index.html)
 #    3. Build erd-server.jar (shadowJar)
-#    4. Assemble the ZIP (design doc section 3.1)
+#    4. Write erd.version (pinned version and SHA-256 of the two files above)
+#    5. Assemble two ZIPs (design doc section 3.1)
+#         ERForge-<VERSION>.zip       bundled: includes erd-server.jar / index.html
+#         ERForge-<VERSION>-lite.zip  lite: setup downloads them on first run
+#    6. Collect both ZIPs, erd-server.jar and index.html
+#       (setup.bat / setup.sh download the latter two from the release)
 #
 #  Requirements: Node.js (npm) and JDK 17+ (JAVA_HOME or PATH)
 #  Option: --no-pause  Do not wait for key input at the end
@@ -63,7 +68,7 @@ fi
 # Other builds get a -dev suffix so they are easy to distinguish.
 echo "--- build: viewer -> erd-server.jar -> ZIP ---"
 export ERD_RELEASE=1
-(cd server && chmod +x ./gradlew && ./gradlew packageDist --console=plain)
+(cd server && chmod +x ./gradlew && ./gradlew releaseAssets --console=plain)
 
 trap - EXIT
 
@@ -72,8 +77,14 @@ echo "=== DONE ==="
 # build.gradle.kts assembles the ZIP name from VERSION, the single source of truth.
 # This is an ERD_RELEASE=1 release build, so no -dev suffix is added.
 VERSION=$(tr -d ' \t\r\n' < VERSION)
-echo "output: $(pwd)/server/build/dist/ERForge-$VERSION.zip"
-echo "Upload this ZIP to GitHub Releases manually."
+# gradle writes into build-dist/<yyyyMMdd-HHmmss>/, so the newest name is this build
+OUT=$(ls -1 build-dist | tail -n 1)
+echo "output: $(pwd)/build-dist/$OUT"
+echo "  ERForge-$VERSION.zip       bundled"
+echo "  ERForge-$VERSION-lite.zip  lite"
+echo "  erd-server.jar / index.html"
+echo "Upload all four files to a GitHub release tagged v$VERSION."
+echo "setup.bat / setup.sh download erd-server.jar and index.html from that tag."
 if [ -z "$NOPAUSE" ]; then
     printf 'Press Enter to continue...'
     read -r _

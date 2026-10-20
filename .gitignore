@@ -17,3 +17,6 @@ viewer/public/
 
 # docker compose の DB データ（dev-db）
 dev-db/pgdata/
+
+# リリース物（build-dist.bat / build-dist.sh の出力。GitHub Releases にアップロードするもの）
+/build-dist/

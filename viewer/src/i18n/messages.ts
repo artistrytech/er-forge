@@ -19,7 +19,7 @@ const ja = {
   "info.viewerVersion": "ビューア（index.html）",
   "info.serverVersion": "サーバー（erd-server.jar）",
   "info.versionMismatch":
-    "index.html と erd-server.jar のバージョンが異なります。配布 ZIP を展開し直してください。",
+    "index.html と erd-server.jar のバージョンが異なります。setup.bat（macOS / Linux は setup.sh）を実行してください。",
   "info.schemaVersion": "データ形式",
   "info.notices": "ほかの OSS とライセンスは同梱の THIRD-PARTY-NOTICES.txt を参照してください。",
   // ---- アプリ情報（ヘッダ左端のアイコンから開く。製品名 ERForge は翻訳しない） ----
@@ -813,7 +813,7 @@ const en: Record<MsgKey, string> = {
   "info.viewerVersion": "Viewer (index.html)",
   "info.serverVersion": "Server (erd-server.jar)",
   "info.versionMismatch":
-    "index.html and erd-server.jar are different versions. Extract the release ZIP again.",
+    "index.html and erd-server.jar are different versions. Run setup.bat (setup.sh on macOS / Linux).",
   "info.schemaVersion": "Data format",
   "info.notices":
     "See the bundled THIRD-PARTY-NOTICES.txt for the other open-source components and their licenses.",

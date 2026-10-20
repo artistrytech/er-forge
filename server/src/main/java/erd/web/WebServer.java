@@ -1027,7 +1027,8 @@ public final class WebServer {
         Path index = root.resolve("index.html");
         if (!Files.isRegularFile(index)) {
             ctx.status(404).contentType("text/plain; charset=utf-8")
-                    .result("index.html is not in the same directory as erd-server.jar.");
+                    .result("index.html is not in the same directory as erd-server.jar."
+                            + " Run setup.bat / setup.sh there to download it.");
             return;
         }
         ctx.header("Cache-Control", "no-cache");

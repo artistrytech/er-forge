@@ -1,0 +1,3 @@
+# 配布するバッチファイルは CRLF に揃える（LF だと cmd.exe がラベルを見失うことがある。
+# 配布 ZIP には作業ツリーのファイルがそのまま入るため、ビルドする OS によらず CRLF にしておく）
+distribution/*.bat text eol=crlf

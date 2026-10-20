@@ -179,7 +179,7 @@ final class ViewerExport {
         Path index = root.resolve("index.html");
         if (!Files.isRegularFile(index)) {
             throw new IOException("index.html not found in " + root
-                    + " (run this from the directory where the tool was extracted)");
+                    + " (run setup.bat / setup.sh in that directory to download it)");
         }
         return index;
     }

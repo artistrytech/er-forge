@@ -120,17 +120,32 @@
 
 ### 3.1 配布物
 
-`npm run build`（フロント）と `./gradlew shadowJar`（バック）の成果物を手動で ZIP 化し、**GitHub Releases に手動アップロード**する。
+`npm run build`（フロント）と `./gradlew shadowJar`（バック）の成果物を `./gradlew releaseAssets` で
+リポジトリ直下の `build-dist/<yyyyMMdd-HHmmss>/`（Git 管理外。ビルドごとに別ディレクトリで、過去のリリース物を上書きしない）に揃え、
+**GitHub Releases（タグ `v<version>`）に手動アップロード**する。
+アップロードするのは次の 4 ファイル。
+
+| ファイル | 内容 |
+|---|---|
+| `ERForge-<version>.zip` | **同梱版**。本体 2 ファイル（`erd-server.jar`・`index.html`）を含む。展開してすぐ（オフラインでも）使える |
+| `ERForge-<version>-lite.zip` | **軽量版**（`packageDistLite`）。本体 2 ファイルを含まず、初回の `setup` が取得する |
+| `erd-server.jar`・`index.html` | `setup` のダウンロード元（§3.1.1）。軽量版の初回と、pull したメンバーが使う |
+
+2 種類の ZIP の違いは本体 2 ファイルの有無**だけ**にする（`erd.version`・`.gitignore` などは共通の copySpec から入れる）。
+どちらを展開しても同じ状態に収束し、Git 運用も変わらない。版を上げるときにどちらを上書き展開してもよい。
 
 ```
 ERForge-<version>.zip       例 ERForge-0.3.0.zip（リリースビルド以外は ERForge-0.3.0-dev.zip）
-├── erd-server.jar          fat JAR（Javalin + Jetty + Jackson + ELK + core）
+                            軽量版は ERForge-0.3.0-lite.zip（中身は下から本体 2 ファイルを除いたもの）
+├── erd-server.jar          fat JAR（Javalin + Jetty + Jackson + ELK + core）。同梱版のみ
 ├── drivers/                空（README のみ）。JDBC ドライバは各自が取得する
 │   └── README.txt
-├── index.html              単一HTML（スキーマ情報は含まない）
-├── erd.sh / erd.bat        起動スクリプト
-├── .gitignore              展開先 erd/ 用。.local/ と drivers/*.jar を除外する（§10）
-├── .gitattributes          展開先 erd/ 用。binary 指定と改行コード
+├── index.html              単一HTML（スキーマ情報は含まない）。同梱版のみ
+├── erd.version             使う版と erd-server.jar・index.html の SHA-256（§3.1.1。ビルドで生成）
+├── setup.sh / setup.bat    erd.version の版の jar・index.html を GitHub Releases から取得する
+├── erd.sh / erd.bat        起動スクリプト（起動前に setup を呼ぶ）
+├── .gitignore              展開先 erd/ 用。.local/・drivers/*.jar・本体 2 ファイルを除外する（§10）
+├── .gitattributes          展開先 erd/ 用。改行コード
 ├── THIRD-PARTY-NOTICES.txt 同梱 OSS の著作権・ライセンス表示
 └── README.md
 ```
@@ -147,7 +162,7 @@ ZIP に入れる。fat JAR と単一 HTML は他者のバイナリを**再配布
 伝播、EPL のソース入手告知）、この同梱が義務を満たす本体になる。information（A-02）の
 「Powered by」は謝辞であって、これの代わりにはならない。依存を追加・削除したら手で更新する。
 
-**ZIP 名は `ERForge-<version>.zip`**（アプリ名 + 版）。手元のダウンロードフォルダにも
+**ZIP 名は `ERForge-<version>.zip`**（アプリ名 + 版。軽量版は末尾に `-lite`）。手元のダウンロードフォルダにも
 `build/dist/` にも複数の版が並ぶため、**ファイル名だけでどの版か判別できること**を優先する。
 版は `VERSION`（§3.1 の唯一の真実源）から `packageDist` が組み立て、リリースビルド以外は
 `-dev` が付くので、開発中の ZIP を誤って配ることも防げる。
@@ -155,6 +170,30 @@ ZIP に入れる。fat JAR と単一 HTML は他者のバイナリを**再配布
 > 以前は「展開先を差し替えるだけの運用なのでファイル名は固定（`erd.zip`）」としていたが、
 > 取り違えの危険のほうが大きいと判断して改めた。手順書に名前を直書きしたい場合は、
 > GitHub Releases の latest へのリンクを使う。
+
+#### 3.1.1 本体を利用者のリポジトリに入れない（erd.version）
+
+`erd-server.jar`（約 16MB）と `index.html`（約 1MB）は利用者のリポジトリに**コミットさせない**。
+版を上げるたびに利用者側の履歴が十数 MB ずつ増え続けるため。代わりに `erd.version` だけをコミットさせ、
+各自の手元には `setup.bat` / `setup.sh` が取得する。
+
+```
+version=0.3.0
+url=https://github.com/artistrytech/er-forge/releases/download/v0.3.0
+erd-server.jar=<SHA-256>
+index.html=<SHA-256>
+```
+
+- **生成は `packageDist` の前段（`versionPin` タスク）**。ZIP に入れる jar・index.html そのもののハッシュを書く
+- `setup` は各ファイルのハッシュを照合し、**欠けている・一致しないものだけ**を `url/<ファイル名>` から取得する。
+  取得物は `<ファイル名>.download` に落とし、**ハッシュが一致したときだけ**置き換える（不一致は破棄して失敗）。
+  全員が同じバイナリを使う保証は、Git ではなくこのハッシュが持つ
+- `erd.bat` / `erd.sh` は起動前に `setup --quiet` を呼ぶ（最新なら無出力・通信なし）。閲覧者（Java なし）は `setup` を直接実行する
+- 取得手段は Windows が PowerShell（`Invoke-WebRequest`。OS のプロキシ設定に従う）と `certutil`、macOS / Linux が curl（無ければ wget）と sha256sum / shasum
+- 通信できない環境では、同じ版の同梱版 ZIP を使う（または同梱版から 2 ファイルを置く）（ハッシュが一致すれば何もしない）。`url` は社内ミラーへ書き換えてよい
+- **`erd.version` のコメントは ASCII に限る**。Windows PowerShell 5.1 などが UTF-8 を CP932 と読み違えて保存し直すと、多バイトのコメント行が次の行を巻き込み、`setup.bat` が `version` を読めなくなる
+- 配布するバッチファイルは CRLF に揃える（LF だと cmd.exe がラベルを見失うことがある）。リポジトリ直下の `.gitattributes` で `distribution/*.bat` を `eol=crlf` にし、展開先用の `.gitattributes` でも `*.bat` を CRLF にする
+- `erd.bat` は `call .\setup.bat` と書く。`NoDefaultCurrentDirectoryInExePath` が設定された環境では、cmd がカレントディレクトリのコマンドを探さないため
 
 #### リリースバージョンの管理
 
@@ -166,7 +205,7 @@ ZIP に入れる。fat JAR と単一 HTML は他者のバイナリを**再配布
 | `erd-server.jar` | `server/build.gradle.kts` が `VERSION` を読み、マニフェストの `Implementation-Version` に入れる | `GET /__erd/health` の `appVersion` |
 
 - **リリースビルド（`build-dist.bat` / `build-dist.sh`）だけが `ERD_RELEASE=1`** を立て、`VERSION` の内容そのものを版にする。それ以外の手元ビルドは `-dev` が付き（例 `0.2.0-dev`）、リリース済みの版と見分けが付く。jar 外実行（`gradlew devServer`）は `dev`
-- **`index.html` と `erd-server.jar` は配布 ZIP の中で別ファイル**なので、片方だけ差し替えられて食い違うことがある。ビューアはサーバーモードで両方を表示し、**リリース版どうしで食い違ったときだけ**注意文を出す（開発ビルドは常に食い違うため比較しない）
+- **`index.html` と `erd-server.jar` は配布 ZIP の中で別ファイル**なので、片方だけ差し替えられて食い違うことがある。ビューアはサーバーモードで両方を表示し、**リリース版どうしで食い違ったときだけ**注意文を出す（開発ビルドは常に食い違うため比較しない）。注意文は `setup` の実行を促す（`erd.version` に従って両方を揃え直すため）
 - **`schemaVersion`（データ形式の版。§3.5）とは独立した軸**。連動させない
 - **リリース版をデータファイルに書かない**（`manifest.js` 等）。生成物の差分ノイズになるだけで、データの読み書きには要らない
 
@@ -270,12 +309,15 @@ GUI では、選択と等価な CLI コマンド（`erd.bat export --prefix="...
 │   │           └── billing.js
 │   ├── workspace-billing/    ← 別の DB（構成は同じ）
 │   │   └── data/…
-│   ├── erd-server.jar        ← Git 管理する（全員が同じ版を使う）
-│   ├── .gitignore            ← Git 管理する（配布 ZIP に同梱。drivers/*.jar のみ除外）
+│   ├── index.html            ← Git 管理しない（setup が取得する。§3.1.1）
+│   ├── erd-server.jar        ← Git 管理しない（setup が取得する。§3.1.1）
+│   ├── erd.version           ← Git 管理する（使う版と SHA-256。全員が同じ版を使う保証）
+│   ├── .gitignore            ← Git 管理する（配布 ZIP に同梱）
 │   ├── .gitattributes        ← Git 管理する（配布 ZIP に同梱）
 │   ├── drivers/              ← README.txt は Git 管理する。jar は各自（全ワークスペース共通）
 │   │   └── README.txt
 │   ├── erd.sh / erd.bat      ← Git 管理する
+│   ├── setup.sh / setup.bat  ← Git 管理する
 │   └── .local/               ← Git 管理しない（個人データ。同梱の .gitignore が除外）
 │       └── workspace-sales/      ワークスペースごとに分ける
 │           ├── connection.local.json  JDBC URL・認証情報
@@ -301,24 +343,31 @@ GUI では、選択と等価な CLI コマンド（`erd.bat export --prefix="...
 `connection.local.json` を共有すると取り違えが起きるうえ、バックアップからの復元（INV-5 の最後の砦）は
 `data/` を丸ごと置き換えるため、混ざると別のワークスペースを破壊する。
 
-**`erd/` の中身は原則すべて Git 管理する**（`erd-server.jar`・起動スクリプトを含む）。
-メンバーが `git pull` するだけで、全員が同じ版のツールとデータを使える状態にするため。
-バージョンアップは新しい ZIP で `erd/` を上書きし、その差分をコミットする。
+**`erd/` の中身は原則すべて Git 管理する**（起動スクリプト・`erd.version` を含む）。
+例外は `erd-server.jar`・`index.html` で、版の固定は `erd.version` が担い、実体は各自が `setup` で取得する（§3.1.1）。
+バージョンアップは新しい ZIP で `erd/` を上書きし、その差分（主に `erd.version`）をコミットする。
+ほかのメンバーは pull 後の `erd.bat` / `erd.sh` 起動時（閲覧者は `setup` 実行時）に新しい版を取得する。
 
 `erd/.gitignore`（**配布 ZIP に同梱**。利用者はそのままコミットする）:
 
 ```
 .local/
+/erd-server.jar
+/index.html
+/*.download
 drivers/*.jar
+*.zip
 ```
 
 `erd/.gitattributes`（**配布 ZIP に同梱**）:
 
 ```
-index.html binary
-erd-server.jar binary
+*.bat text eol=crlf
 workspace-*/data/** text eol=lf
 ```
+
+本体を Git 管理していた版（〜0.3.x）からの移行は、上書き展開後に
+`git rm --cached erd/erd-server.jar erd/index.html` で管理から外してもらう（配布 README に記載）。
 
 **プロジェクト側の `.gitignore` / `.gitattributes` に追記させることは一切ない。**
 ツールが作るファイルはすべて `erd/` の中に収まるため、同梱の 2 ファイルで設定が完結する。
@@ -348,16 +397,17 @@ workspace-*/data/** text eol=lf
 
 **アーキテクト / 編集者**
 
-1. Release の ZIP をダウンロードし、`erd/` に展開する
-2. `java -jar erd-server.jar` を実行（ブラウザが自動で開く）
+1. Release の ZIP をダウンロードし、`erd/` に展開する（2 人目以降は `git pull` のみ）
+2. `erd.bat` / `erd.sh` を実行（未取得なら jar・index.html を取得してから起動し、ブラウザが自動で開く）
 3. GUI から DB 接続 → 逆生成 → 差分確認 → 適用
 4. GUI 上でテーブルをページに配置（ドラッグ）
-5. `erd/index.html`・`erd/workspaces.js`・`erd/workspace-*/data/**` を `git commit` / `push`
+5. `erd/workspaces.js`・`erd/workspace-*/data/**` を `git commit` / `push`
 
 **プロジェクトメンバー（閲覧のみ）**
 
 1. `git pull`
-2. `erd/index.html` をブラウザで開く（**Java・Node・npm・サーバーのいずれも不要**）
+2. `setup.bat` / `setup.sh` を実行（初回と版が上がったときだけ index.html を取得する。最新なら何もしない）
+3. `erd/index.html` をブラウザで開く（**Java・Node・npm・サーバーのいずれも不要**）
 
 ### 3.5 バージョン整合性と自動移行
 
@@ -1391,13 +1441,13 @@ React Flow の標準機能（d3-zoom ベース）を使用する。
 
 ## 10. Git 運用規約
 
-**原則: `erd/` の中身はすべて Git 管理する。** 例外は JDBC ドライバの jar だけ。
+**原則: `erd/` の中身はすべて Git 管理する。** 例外は個人データ・JDBC ドライバの jar・ツール本体（jar と index.html）。
 
 | 対象 | Git 管理 | 備考 |
 |---|---|---|
-| `erd/index.html` | ✓ | メンバーが pull だけで閲覧できるようにするため。`.gitattributes` で `binary` 指定し diff ノイズを抑制 |
 | `erd/workspace-*/data/**`・`erd/workspaces.js`・`erd/config.js` | ✓ | レビュー対象。差分が読める形式であること（`config.js` / `dictionary.js` を含む） |
-| `erd/erd-server.jar`・`erd/erd.sh`・`erd/erd.bat` | ✓ | 全員が同じ版で動かすため。更新は新しい ZIP で上書きしてコミットする |
+| `erd/erd.version`・`erd/erd.sh`・`erd/erd.bat`・`erd/setup.sh`・`erd/setup.bat` | ✓ | 全員が同じ版で動かすため（版と SHA-256 は `erd.version` が固定する）。更新は新しい ZIP で上書きしてコミットする |
+| `erd/erd-server.jar`・`erd/index.html` | ✗ | 版ごとに数十 MB 増えるため。`setup` が `erd.version` の版を GitHub Releases から取得する（§3.1.1） |
 | `erd/.gitignore`・`erd/.gitattributes`・`erd/drivers/README.txt` | ✓ | 配布 ZIP に同梱している固定ファイル |
 | `erd/drivers/*.jar` | ✗ | ライセンスの都合で同梱せず、各自が逆生成画面から取得する（§7.2） |
 | `erd/.local/**` | ✗ | 接続設定・個人設定（言語・ビューポート）・適用前バックアップ。同梱の `.gitignore` が除外済み |

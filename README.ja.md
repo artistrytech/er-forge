@@ -219,14 +219,25 @@ MCP クライアント側から手動で確認するには [MCP Inspector](https
 1. リポジトリ直下の **`VERSION`** を更新してコミットする（例 `0.3.0`）
 2. **タグを打つ**: `git tag v0.3.0`（**タグと `VERSION` は必ず一致させる**）
 3. Windows なら **`build-dist.bat`**、macOS / Linux なら **`./build-dist.sh`** を実行する
-   （npm ci → viewer ビルド → shadowJar → ZIP 組み立てまで自動。`--no-pause` で自動化にも使える）
-4. `server/build/dist/ERForge-<VERSION>.zip`（例 `ERForge-0.3.0.zip`）を GitHub Releases に手動アップロードする
-   （ファイル名は `VERSION` から組み立てられます。ビルド完了時に絶対パスが表示されます）
+   （npm ci → viewer ビルド → shadowJar → `erd.version` 生成 → ZIP 2 種類の組み立てまで自動。`--no-pause` で自動化にも使える）
+4. `build-dist/<タイムスタンプ>/`（例 `build-dist/20261020-221530/`。Git 管理外）にできる **4 ファイルすべて**を、
+   タグ `v<VERSION>` の GitHub Release に手動アップロードする（出力先はビルド完了時に表示されます）
+
+| ファイル | 内容 |
+|---|---|
+| `ERForge-<VERSION>.zip` | 同梱版。`erd-server.jar`・`index.html` を含み、展開してすぐ（オフラインでも）使える |
+| `ERForge-<VERSION>-lite.zip` | 軽量版。本体 2 ファイルを含まず、初回の `setup` がダウンロードする |
+| `erd-server.jar`・`index.html` | `setup` のダウンロード元 |
+
+利用者は `erd-server.jar`・`index.html` を Git 管理せず、ZIP 内の `erd.version`（版と SHA-256）に従って
+`setup.bat` / `setup.sh` が `https://github.com/artistrytech/er-forge/releases/download/v<VERSION>/` から取得します。
+そのため **jar と index.html は単体でもアップロードし、同じビルドの成果物（ZIP と同じもの）を使ってください**
+（別のビルドのものを上げると SHA-256 が一致せず、利用者側の取得が失敗します）。
 
 手動でビルドする場合は、次を実行してください。
 
 ```sh
-cd server && ERD_RELEASE=1 ./gradlew packageDist
+cd server && ERD_RELEASE=1 ./gradlew releaseAssets
 ```
 
 ### バージョン

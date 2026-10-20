@@ -4,13 +4,25 @@ DB スキーマの ER 図・テーブルカタログを、Git で管理しやす
 
 https://github.com/artistrytech/er-forge
 
+## 配布物の種類
+
+Release には 2 種類の ZIP があります。中身の違いは本体 2 ファイル（`erd-server.jar`・`index.html`）の有無だけで、
+展開後の使い方・Git 管理の方針は同じです。
+
+| ZIP | 内容 | 向いている場面 |
+|---|---|---|
+| `ERForge-<版>.zip` | 同梱版。本体 2 ファイルを含む（約 16MB） | 展開してすぐ使いたい。GitHub にアクセスできない環境 |
+| `ERForge-<版>-lite.zip` | 軽量版。本体 2 ファイルを含まない（数十 KB） | GitHub にアクセスできる環境。初回の `setup`（または `erd.bat` / `erd.sh`）が自動でダウンロードする |
+
 ## 同梱物
 
 | ファイル | 説明 |
 |---|---|
-| `erd-server.jar` | サーバーモード本体（Java 17 以上が必要） |
-| `index.html` | ビューア。ブラウザで直接開ける単一の HTML |
-| `erd.bat` / `erd.sh` | 起動スクリプト（引数なしでサーバー起動、`export` で閲覧用 ZIP の書き出し） |
+| `erd-server.jar` | サーバーモード本体（Java 17 以上が必要）。**同梱版のみ**（軽量版では `setup` が取得） |
+| `index.html` | ビューア。ブラウザで直接開ける単一の HTML。**同梱版のみ**（軽量版では `setup` が取得） |
+| `erd.version` | このディレクトリで使う版と、`erd-server.jar`・`index.html` の SHA-256。**Git 管理するのはこのファイルで、本体の 2 ファイルはコミットしない** |
+| `setup.bat` / `setup.sh` | `erd.version` の版の `erd-server.jar`・`index.html` を GitHub Releases からダウンロードする（Java 不要） |
+| `erd.bat` / `erd.sh` | 起動スクリプト（引数なしでサーバー起動、`export` で閲覧用 ZIP の書き出し）。起動前に `setup` を自動で実行する |
 | `drivers/` | JDBC ドライバの置き場（初期は空。**全ワークスペース共通**）。逆生成画面から主要 DB のドライバをダウンロードできる。手動で JAR を置くことも可能（`drivers/README.txt` 参照） |
 | `THIRD-PARTY-NOTICES.txt` | 同梱しているオープンソースソフトウェアの著作権・ライセンス表示 |
 | `.gitignore` / `.gitattributes` | このディレクトリ配下の Git 運用設定。展開したらそのままコミットする |
@@ -18,7 +30,8 @@ https://github.com/artistrytech/er-forge
 ## セットアップ
 
 1. この ZIP の中身を、プロジェクトリポジトリの中の好きなディレクトリに展開する
-2. 展開したディレクトリをそのままコミットする
+2. 展開したディレクトリをそのままコミットする（`erd-server.jar`・`index.html` は同梱の
+   `.gitignore` で除外されるので、`git add` しても入りません）
 
    ```
    git add erd
@@ -34,18 +47,50 @@ https://github.com/artistrytech/er-forge
 
 ## Git 管理の方針
 
-**展開したディレクトリの中身は原則すべて Git 管理します**（`erd-server.jar` と起動スクリプトを含む）。
-メンバーが `git pull` するだけで、全員が同じ版のツールとデータを使える状態にするためです。
-バージョンアップは新しい ZIP を同じ場所に上書き展開し、その差分をコミットします
-（**ディレクトリごと消してから展開し直さないでください。** スキーマデータと個人データも消えます）。
+**展開したディレクトリの中身は原則すべて Git 管理します**（起動スクリプトと `erd.version` を含む）。
+ただし `erd-server.jar`・`index.html` は版を上げるたびに数十 MB 増えるため、コミットしません。
+どの版を使うかは `erd.version` で固定し、各自の手元には `setup` がダウンロードします。
+ダウンロードしたファイルは `erd.version` の SHA-256 と照合するので、全員が同じバイナリを使うことになります。
 
 | 対象 | Git 管理 | 備考 |
 |---|---|---|
-| `index.html`・`erd-server.jar`・`erd.sh`・`erd.bat` | ✓ | `.gitattributes` でバイナリ指定し diff ノイズを抑制 |
+| `erd.version`・`erd.sh`・`erd.bat`・`setup.sh`・`setup.bat` | ✓ | 使う版の固定と起動・取得スクリプト |
+| `erd-server.jar`・`index.html` | ✗ | `setup` が GitHub Releases から取得する |
 | `workspaces.js`・`config.js`・`workspace-*/data/**` | ✓ | レビュー対象 |
 | `drivers/README.txt` | ✓ | ドライバの置き方の説明 |
 | `.local/` | ✗ | 個人データ。DB 接続情報（パスワードは明示保存時のみ）・逆生成の適用前および AI 書き込み前のバックアップ・AI 連携（MCP）の設定とトークン・個人設定 |
 | `drivers/*.jar` | ✗ | ライセンスの都合で各自がダウンロードする |
+
+### バージョンアップ
+
+新しい ZIP（同梱版・軽量版のどちらでもかまいません）を同じ場所に上書き展開し、その差分をコミットします
+（**ディレクトリごと消してから展開し直さないでください。** スキーマデータと個人データも消えます）。
+差分は主に `erd.version` です。ほかのメンバーは `git pull` 後、`erd.bat` / `erd.sh` の起動時
+（閲覧だけの人は `setup` の実行時）に新しい版が自動でダウンロードされます。
+
+### ダウンロードできない環境では
+
+`setup` は `erd.version` の `url`（GitHub Releases）から取得します。プロキシの内側などで
+取得できない場合は、`erd.version` と同じ版の**同梱版 ZIP** から `erd-server.jar`・`index.html` を
+このディレクトリに置いてください（SHA-256 が一致していれば、`setup` は何もしません）。
+社内のファイルサーバーなどに 2 ファイルを置く場合は、`url` をその場所に書き換えてもかまいません。
+
+チームの誰もダウンロードできない環境では、同梱の `.gitignore` から `/erd-server.jar`・`/index.html` の
+2 行を消して、本体もコミットする運用にもできます（版を上げるたびに履歴は増えます。
+上書き展開で `.gitignore` も元に戻るので、そのつど消し直してください）。
+
+### 以前の版（本体を Git 管理していた版）からの移行
+
+`erd-server.jar`・`index.html` をコミット済みのリポジトリでは、上書き展開のあとに
+Git の管理から外してください（ファイルは手元に残ります）。
+
+```
+git rm --cached erd/erd-server.jar erd/index.html
+git add erd
+git commit -m "ERForge 本体を Git 管理から外す"
+```
+
+これ以降の版アップで履歴が増えることはなくなります（過去のコミットに含まれる分はそのまま残ります）。
 
 ## 使い方
 
@@ -67,7 +112,12 @@ ID（英数・ハイフン・アンダーバー。省略時は `default`）と�
 
 ### 閲覧者（静的モード。Java 不要）
 
-`git pull` して `index.html` をブラウザで開くだけです。
+1. `git pull` する
+2. `setup.bat`（Windows。ダブルクリックでも可）または `./setup.sh`（macOS / Linux）を実行する。
+   `index.html` がダウンロードされます。**初回と、ツールの版が上がったときだけ**必要です
+   （最新なら何もせずに終わるので、迷ったら実行してかまいません）
+3. `index.html` をブラウザで開く
+
 ER 図の閲覧・検索・テーブルカタログがそのまま使えます。
 
 ### Git を使わない相手に渡す（閲覧用 ZIP）
