@@ -111,12 +111,16 @@ final class McpDiagramTools {
                     props.set("remove", defs.strArray("Table ids to take off this page."));
                     props.set("layout", defs.enumStr(
                             "\"auto\" (default) re-lays out the whole page so relationships read left to right. "
+                                    + "This moves every table already on the page and discards any manual arrangement, "
+                                    + "so on a page that already has tables, get the user's approval before using \"auto\". "
                                     + "\"keep\" leaves existing tables where they are and puts new ones below.",
                             "auto", "keep"));
                 }, "diagramId"));
 
         tools.add(defs.tool("erd_auto_layout",
-                "Re-run the automatic layout on a page (same as erd_place_tables with layout \"auto\" and nothing to add).",
+                "Re-run the automatic layout on a page (same as erd_place_tables with layout \"auto\" and nothing to add). "
+                        + "This is destructive: it moves every table on the page and discards the user's manual arrangement. "
+                        + "Only call it after a human has explicitly approved it.",
                 props -> {
                     props.set("workspace", defs.str("Workspace id. Optional when only one exists."));
                     props.set("diagramId", defs.str("Page id."));
