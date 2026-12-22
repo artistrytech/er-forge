@@ -641,6 +641,8 @@ const ja = {
   "introspect.scope": "対象",
   "introspect.namespace": "対象スキーマ",
   "introspect.namespaceHint": "1プロジェクト = 1スキーマ。以後 GUI にスキーマ名は表示されません",
+  "introspect.chooseNamespace":
+    "スキーマが複数あります。「対象スキーマ」を選択してから、もう一度実行してください。",
   "introspect.include": "包含パターン",
   "introspect.exclude": "除外パターン",
   "introspect.filterHint":
@@ -1358,6 +1360,8 @@ const en: Record<MsgKey, string> = {
   "introspect.scope": "Scope",
   "introspect.namespace": "Target schema",
   "introspect.namespaceHint": "One project = one schema. Schema names are not shown elsewhere.",
+  "introspect.chooseNamespace":
+    "Multiple schemas were found. Choose the target schema, then run again.",
   "introspect.include": "Include patterns",
   "introspect.exclude": "Exclude patterns",
   "introspect.filterHint":

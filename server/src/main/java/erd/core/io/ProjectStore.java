@@ -144,7 +144,8 @@ public final class ProjectStore {
         return files;
     }
 
-    private String tablePath(Table t) {
+    /** テーブルファイルの data/ からの相対パス。スキーマの無い DB（SQLite）は schema/ 直下に置く。 */
+    public static String tablePath(Table t) {
         String schema = t.schema().schema();
         String dir = schema == null || schema.isEmpty() ? "schema" : "schema/" + schema;
         return dir + "/" + t.schema().name() + ".js";

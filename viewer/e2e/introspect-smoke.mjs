@@ -254,9 +254,32 @@ async function main() {
     await page.getByTestId("jdbc-url").click();
     await page.getByTestId("jdbc-url").press("ControlOrMeta+a");
     await page.getByTestId("jdbc-url").pressSequentially(jdbcUrlAltered);
-    await page.getByTestId("test-connection").click();
-    await page.waitForSelector('[data-testid="test-result"]', { timeout: 20000 });
-    await page.getByTestId("namespace").selectOption("public");
+    // 接続テストを行わず、対象スキーマも未指定のまま実行できる（一覧の取得と選択は実行時に行う）
+    check("introspection is available without a connection test",
+      (await page.locator("#namespace").inputValue()) === "" &&
+        (await page.getByTestId("run-introspect").isEnabled()));
+
+    const testApi = /\/connection\/test\?/;
+    // 候補が複数で決められないときは、推測で進めず選択を求める（応答だけ差し替えて確認する）
+    await page.route(testApi, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ product: "X", version: "1", driver: "X", namespaces: ["app", "hr"] }),
+      }));
+    await page.getByTestId("run-introspect").click();
+    await page.waitForSelector('select[data-testid="namespace"]', { timeout: 20000 });
+    check("ambiguous schemas ask for a choice instead of guessing",
+      (await page.locator(".error-banner").textContent()).includes("スキーマが複数あります") &&
+        (await page.getByTestId("stats").count()) === 0);
+    await page.unroute(testApi);
+
+    // 画面を開き直して未指定に戻し、実際の DB に対して接続テストなしで実行する
+    await page.reload();
+    await page.waitForSelector('[data-testid="introspect-page"]', { timeout: 15000 });
+    await page.getByTestId("jdbc-url").click();
+    await page.getByTestId("jdbc-url").press("ControlOrMeta+a");
+    await page.getByTestId("jdbc-url").pressSequentially(jdbcUrlAltered);
     await page.getByTestId("run-introspect").click();
     await page.waitForSelector('[data-testid="stats"]', { timeout: 30000 });
 

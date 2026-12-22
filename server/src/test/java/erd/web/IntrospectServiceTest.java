@@ -153,6 +153,39 @@ class IntrospectServiceTest {
     }
 
     @Test
+    @DisplayName("スキーマの無い DB（SQLite）も、対象スキーマが空のままプレビューから適用まで通る")
+    @SuppressWarnings("unchecked")
+    void appliesWithoutNamespace(@TempDir Path root) throws Exception {
+        Path dataDir = root.resolve("data");
+        String url = "jdbc:sqlite:" + root.resolve("app.db");
+        try (Connection conn = DriverManager.getConnection(url);
+             Statement st = conn.createStatement()) {
+            st.execute("CREATE TABLE users (id INTEGER PRIMARY KEY)");
+            st.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, "
+                    + "user_id INTEGER REFERENCES users(id))");
+        }
+        ObjectNode body = mapper.createObjectNode();
+        body.putObject("connection").put("url", url);
+        body.putObject("scope").put("namespace", "");
+
+        IntrospectService.Ok preview = assertInstanceOf(IntrospectService.Ok.class,
+                service.preview(WS, root.resolve(".local"), dataDir, body));
+        Map<String, Object> previewBody = (Map<String, Object>) preview.body();
+        assertInstanceOf(IntrospectService.Ok.class, service.apply(WS, root.resolve(".local"), dataDir,
+                applyBody(previewBody, selectableIds(previewBody))));
+
+        assertTrue(Files.isRegularFile(dataDir.resolve("schema/users.js")));
+        ProjectModel model = store.read(dataDir).model();
+        assertEquals("users", model.table("orders").orElseThrow()
+                .schema().foreignKeys().get(0).ref().table());
+
+        // 書いたものを読み直しても誤差分が出ない（T-1）
+        IntrospectService.Ok again = assertInstanceOf(IntrospectService.Ok.class,
+                service.preview(WS, root.resolve(".local"), dataDir, body));
+        assertEquals(List.of(), selectableIds((Map<String, Object>) again.body()));
+    }
+
+    @Test
     @DisplayName("K-14 / T-3: 論理名を補完しても diagrams は1バイトも変わらない（INV-2）")
     void applySeedsNamesAndLeavesDiagramsAlone(@TempDir Path root) throws Exception {
         Path dataDir = root.resolve("data");

@@ -71,11 +71,22 @@ const TEMPLATES: { label: string; url: string }[] = [
 type Step = "connect" | "preview";
 
 /**
- * 接続テスト後に最初に選ぶスキーマ。`public` があればそれ（PostgreSQL の既定スキーマで、
- * 業務テーブルはほぼここにある）、無ければサーバーが返した先頭。
+ * 利用者に確認せず決められるスキーマ。`public`（PostgreSQL の既定スキーマで、業務テーブルは
+ * ほぼここにある）か、候補が1つだけならそれ。スキーマの無い DB（SQLite）は空文字。
+ * 候補が複数あって決められなければ null。
  */
+function obviousNamespace(namespaces: string[]): string | null {
+  // H2 では PUBLIC と public が併存しうるため、完全一致を優先する
+  const pub =
+    namespaces.find((ns) => ns === "public") ??
+    namespaces.find((ns) => ns.toLowerCase() === "public");
+  if (pub !== undefined) return pub;
+  return namespaces.length <= 1 ? namespaces[0] ?? "" : null;
+}
+
+/** スキーマ一覧の取得後に最初に選ぶスキーマ。決められなければサーバーが返した先頭。 */
 function defaultNamespace(namespaces: string[]): string {
-  return namespaces.find((ns) => ns.toLowerCase() === "public") ?? namespaces[0] ?? "";
+  return obviousNamespace(namespaces) ?? namespaces[0] ?? "";
 }
 
 export function IntrospectPage() {
@@ -319,20 +330,26 @@ export function IntrospectPage() {
     [namespace, include, exclude],
   );
 
+  // 接続してスキーマ一覧を取得し、未指定なら対象スキーマの初期値を入れる。失敗時は通知して null
+  const fetchConnectionTest = async (): Promise<ConnectionTest | null> => {
+    const res = await apiPost(wpath("/connection/test"), { connection });
+    if (res.status !== 200) {
+      handleConnectError(JSON.parse(res.body) as { code?: string; message?: string });
+      return null;
+    }
+    const body = JSON.parse(res.body) as ConnectionTest;
+    setTest(body);
+    setNeededDriver(null);
+    if (namespace === "") setNamespace(defaultNamespace(body.namespaces));
+    return body;
+  };
+
   // ---- K-04: 接続テスト ----
   const runTest = async () => {
     setTesting(true);
     setError(null);
     try {
-      const res = await apiPost(wpath("/connection/test"), { connection });
-      if (res.status === 200) {
-        const body = JSON.parse(res.body) as ConnectionTest;
-        setTest(body);
-        setNeededDriver(null);
-        if (namespace === "" && body.namespaces.length > 0) setNamespace(defaultNamespace(body.namespaces));
-      } else {
-        handleConnectError(JSON.parse(res.body) as { code?: string; message?: string });
-      }
+      await fetchConnectionTest();
     } catch {
       fail(t("introspect.networkError"));
     } finally {
@@ -353,11 +370,27 @@ export function IntrospectPage() {
   };
 
   // ---- K-07 → K-08: 逆生成の実行 ----
+  // 接続テストは必須ではない。対象スキーマが未指定なら、ここで一覧を取得して決める
   const run = async () => {
     setBusy(true);
     setError(null);
     try {
-      const res = await apiPost(wpath("/introspect"), { connection, scope });
+      let target = namespace;
+      if (target === "") {
+        const tested = await fetchConnectionTest();
+        if (tested === null) return;
+        const ns = obviousNamespace(tested.namespaces);
+        if (ns === null) {
+          // 候補が複数あるときは推測で進めず、一覧を出して選んでもらう
+          fail(t("introspect.chooseNamespace"));
+          return;
+        }
+        target = ns;
+      }
+      const res = await apiPost(wpath("/introspect"), {
+        connection,
+        scope: { ...scope, namespace: target },
+      });
       if (res.status === 200) {
         const body = JSON.parse(res.body) as Preview;
         setPreview(body);
@@ -676,7 +709,7 @@ export function IntrospectPage() {
             <button
               type="button"
               className="header-button header-button-primary"
-              disabled={busy || url === "" || namespace === "" || !sessionReady}
+              disabled={busy || testing || url === "" || !sessionReady}
               data-testid="run-introspect"
               onClick={() => void run()}
             >

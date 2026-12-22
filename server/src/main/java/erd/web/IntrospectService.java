@@ -288,9 +288,7 @@ final class IntrospectService {
             }
         }
         for (Table t : model.tables()) {
-            String path = "schema/" + (t.schema().schema() == null ? "" : t.schema().schema() + "/")
-                    + t.schema().name() + ".js";
-            String content = rendered.get(path);
+            String content = rendered.get(ProjectStore.tablePath(t));
             if (content == null) {
                 failures.add("V-4 schema file was not generated: " + t.id());
                 continue;
